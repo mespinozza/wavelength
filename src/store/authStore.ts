@@ -6,7 +6,10 @@ import {
   createUserWithEmailAndPassword,
   signOut as firebaseSignOut,
   onAuthStateChanged,
-  User as FirebaseUser
+  User as FirebaseUser,
+  GoogleAuthProvider,
+  OAuthProvider,
+  signInWithCredential
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 
@@ -18,6 +21,8 @@ interface AuthState {
   // Actions
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, handle: string) => Promise<void>;
+  signInWithGoogle: (idToken: string) => Promise<void>;
+  signInWithApple: (identityToken: string, nonce: string) => Promise<void>;
   signOut: () => Promise<void>;
   updateUser: (updates: Partial<User>) => Promise<void>;
   initializeAuth: () => void;
@@ -73,6 +78,102 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isAuthenticated: true, 
         isLoading: false 
       });
+    } catch (error) {
+      set({ isLoading: false });
+      throw error;
+    }
+  },
+
+  signInWithGoogle: async (idToken: string) => {
+    try {
+      set({ isLoading: true });
+      const credential = GoogleAuthProvider.credential(idToken);
+      const userCredential = await signInWithCredential(auth, credential);
+      
+      // Check if user exists in Firestore
+      const userDoc = await getDoc(doc(firestore, 'users', userCredential.user.uid));
+      
+      if (userDoc.exists()) {
+        const userData = userDoc.data() as User;
+        set({ 
+          user: userData, 
+          isAuthenticated: true, 
+          isLoading: false 
+        });
+      } else {
+        // Create new user profile
+        const newUser: User = {
+          uid: userCredential.user.uid,
+          handle: userCredential.user.email?.split('@')[0] || 'user',
+          email: userCredential.user.email || '',
+          displayName: userCredential.user.displayName || undefined,
+          profileImageUrl: userCredential.user.photoURL || undefined,
+          profileColor: '#6366f1',
+          visibility: 'public',
+          accountType: 'free',
+          discountVerified: false,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+
+        await setDoc(doc(firestore, 'users', newUser.uid), newUser);
+        
+        set({ 
+          user: newUser, 
+          isAuthenticated: true, 
+          isLoading: false 
+        });
+      }
+    } catch (error) {
+      set({ isLoading: false });
+      throw error;
+    }
+  },
+
+  signInWithApple: async (identityToken: string, nonce: string) => {
+    try {
+      set({ isLoading: true });
+      const provider = new OAuthProvider('apple.com');
+      const credential = provider.credential({
+        idToken: identityToken,
+        rawNonce: nonce,
+      });
+      
+      const userCredential = await signInWithCredential(auth, credential);
+      
+      // Check if user exists in Firestore
+      const userDoc = await getDoc(doc(firestore, 'users', userCredential.user.uid));
+      
+      if (userDoc.exists()) {
+        const userData = userDoc.data() as User;
+        set({ 
+          user: userData, 
+          isAuthenticated: true, 
+          isLoading: false 
+        });
+      } else {
+        // Create new user profile
+        const newUser: User = {
+          uid: userCredential.user.uid,
+          handle: userCredential.user.email?.split('@')[0] || 'user',
+          email: userCredential.user.email || '',
+          displayName: userCredential.user.displayName || undefined,
+          profileColor: '#6366f1',
+          visibility: 'public',
+          accountType: 'free',
+          discountVerified: false,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+
+        await setDoc(doc(firestore, 'users', newUser.uid), newUser);
+        
+        set({ 
+          user: newUser, 
+          isAuthenticated: true, 
+          isLoading: false 
+        });
+      }
     } catch (error) {
       set({ isLoading: false });
       throw error;

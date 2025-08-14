@@ -3,6 +3,7 @@
     "name": "Wavelength",
     "slug": "wavelength",
     "version": "1.0.0",
+    "sdkVersion": "53.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -21,9 +22,18 @@
         "CFBundleURLTypes": [
           {
             "CFBundleURLName": "wavelength-payment",
-            "CFBundleURLSchemes": ["wavelength"]
+            "CFBundleURLSchemes": [
+              "wavelength"
+            ]
+          },
+          {
+            "CFBundleURLName": "wavelength-payment",
+            "CFBundleURLSchemes": [
+              "wavelength"
+            ]
           }
-        ]
+        ],
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -54,7 +64,19 @@
     "scheme": "wavelength",
     "plugins": [
       "expo-dev-client",
-      "@stripe/stripe-react-native"
-    ]
+      [
+        "@stripe/stripe-react-native",
+        {
+          "merchantIdentifier": "merchant.com.wavelength.app",
+          "enableGooglePay": true
+        }
+      ],
+      "expo-apple-authentication"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "d9c038ee-4227-4e1b-a7dc-d64ad8e58613"
+      }
+    }
   }
 }

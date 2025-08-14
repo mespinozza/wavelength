@@ -1,0 +1,134 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+    
+    function isValidUser(user) {
+      return user.keys().hasAll(['uid', 'handle', 'email', 'profileColor', 'visibility', 'accountType', 'discountVerified', 'createdAt', 'updatedAt']) &&
+             user.uid == request.auth.uid &&
+             user.handle is string &&
+             user.handle.size() > 0 &&
+             user.email is string &&
+             user.email.size() > 0 &&
+             user.accountType in ['free', 'premium', 'discounted'] &&
+             user.discountVerified is bool;
+    }
+    
+    function canAccessProfile(userId) {
+      let profile = get(/databases/$(database)/documents/users/$(userId));
+      return profile.data.visibility == 'public' || 
+             isOwner(userId) || 
+             // TODO: Add follower check when implemented
+             false;
+    }
+
+    // Users collection
+    match /users/{userId} {
+      allow read: if canAccessProfile(userId);
+      allow create: if isAuthenticated() && 
+                      isOwner(userId) && 
+                      isValidUser(resource.data);
+      allow update: if isAuthenticated() && 
+                      isOwner(userId) && 
+                      isValidUser(resource.data);
+      allow delete: if isAuthenticated() && isOwner(userId);
+    }
+
+    // Playlists collection
+    match /playlists/{playlistId} {
+      allow read: if isAuthenticated() && 
+                    (resource.data.visibility == 'public' || 
+                     isOwner(resource.data.ownerId) ||
+                     resource.data.visibility == 'followers'); // TODO: Check follower status
+      allow create: if isAuthenticated() && 
+                      isOwner(resource.data.ownerId);
+      allow update: if isAuthenticated() && 
+                      isOwner(resource.data.ownerId);
+      allow delete: if isAuthenticated() && 
+                      isOwner(resource.data.ownerId);
+    }
+
+    // Mix sessions collection
+    match /mixes/{mixId} {
+      allow read: if isAuthenticated() && 
+                    (isOwner(resource.data.hostId) || 
+                     request.auth.uid in resource.data.participants);
+      allow create: if isAuthenticated() && 
+                      isOwner(resource.data.hostId);
+      allow update: if isAuthenticated() && 
+                      (isOwner(resource.data.hostId) || 
+                       request.auth.uid in resource.data.participants);
+      allow delete: if isAuthenticated() && 
+                      isOwner(resource.data.hostId);
+    }
+
+    // Mix presets collection
+    match /presets/{presetId} {
+      allow read: if isAuthenticated() && 
+                    (resource.data.isPublic == true || 
+                     isOwner(resource.data.ownerId));
+      allow create: if isAuthenticated() && 
+                      isOwner(resource.data.ownerId);
+      allow update: if isAuthenticated() && 
+                      isOwner(resource.data.ownerId);
+      allow delete: if isAuthenticated() && 
+                      isOwner(resource.data.ownerId);
+    }
+
+    // Likes collection
+    match /likes/{likeId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && 
+                      isOwner(resource.data.userId);
+      allow delete: if isAuthenticated() && 
+                      isOwner(resource.data.userId);
+    }
+
+    // Comments collection
+    match /comments/{commentId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && 
+                      isOwner(resource.data.userId);
+      allow update: if isAuthenticated() && 
+                      isOwner(resource.data.userId);
+      allow delete: if isAuthenticated() && 
+                      isOwner(resource.data.userId);
+    }
+
+    // Drops collection
+    match /drops/{dropId} {
+      allow read: if isAuthenticated() && 
+                    isOwner(resource.data.fromUserId);
+      allow create: if isAuthenticated() && 
+                      isOwner(resource.data.fromUserId);
+      allow delete: if isAuthenticated() && 
+                      isOwner(resource.data.fromUserId);
+    }
+
+    // Drop threads collection
+    match /dropThreads/{threadId} {
+      allow read: if isAuthenticated() && 
+                    (request.auth.uid == resource.data.userIdA || 
+                     request.auth.uid == resource.data.userIdB);
+      allow create: if isAuthenticated() && 
+                      (isOwner(resource.data.userIdA) || 
+                       isOwner(resource.data.userIdB));
+      allow update: if isAuthenticated() && 
+                      (request.auth.uid == resource.data.userIdA || 
+                       request.auth.uid == resource.data.userIdB);
+    }
+
+    // Analytics collection (admin only)
+    match /analytics/{document=**} {
+      allow read, write: if false; // Only server-side access
+    }
+  }
+}
