@@ -109,44 +109,53 @@ export class SoundCloudService {
 }
 
 export class AudiusService {
-  private static apiKey = process.env.EXPO_PUBLIC_AUDIUS_API_KEY || '';
   private static baseUrl = 'https://discoveryprovider.audius.co';
 
   static async searchTracks(query: string, limit: number = 20, offset: number = 0): Promise<SearchResult> {
     try {
       const url = `${this.baseUrl}/v1/tracks/search?query=${encodeURIComponent(query)}&limit=${limit}&offset=${offset}`;
+      console.log('🎵 Audius API call:', url);
+      
       const response = await fetch(url, {
         headers: {
-          'X-API-Key': this.apiKey,
+          'Accept': 'application/json',
+          'User-Agent': 'Wavelength/1.0'
         },
       });
       
       if (!response.ok) {
-        throw new Error(`Audius API error: ${response.status}`);
+        throw new Error(`Audius API error: ${response.status} ${response.statusText}`);
       }
       
       const data = await response.json();
+      console.log('🎵 Audius API response:', data);
+      
+      if (!data.data) {
+        console.log('🎵 No data in response');
+        return { tracks: [], totalResults: 0 };
+      }
       
       const tracks: Track[] = data.data.map((item: any) => ({
         id: item.id,
         source: 'audius' as const,
         title: item.title,
-        artist: item.user.name,
+        artist: item.user?.name || 'Unknown Artist',
         artworkUrl: item.artwork ? item.artwork['480x480'] || item.artwork['150x150'] : undefined,
-        duration: item.duration,
+        duration: item.duration || 0,
         streamUrl: `${this.baseUrl}/v1/tracks/${item.id}/stream`,
         tags: item.tags?.split(',').map((tag: string) => tag.trim()) || [],
         genre: item.genre || undefined,
         bpm: item.bpm || undefined,
+        isStreamable: item.is_streamable !== false
       }));
       
       return {
-        tracks,
-        totalResults: tracks.length, // Audius doesn't provide total count
+        tracks: tracks.filter(track => track.isStreamable),
+        totalResults: tracks.length,
         nextPageToken: tracks.length === limit ? (offset + limit).toString() : undefined,
       };
     } catch (error) {
-      console.error('Audius search error:', error);
+      console.error('🎵 Audius search error:', error);
       return { tracks: [], totalResults: 0 };
     }
   }
@@ -156,7 +165,8 @@ export class AudiusService {
       const url = `${this.baseUrl}/v1/tracks/${trackId}`;
       const response = await fetch(url, {
         headers: {
-          'X-API-Key': this.apiKey,
+          'Accept': 'application/json',
+          'User-Agent': 'Wavelength/1.0'
         },
       });
       
@@ -167,17 +177,22 @@ export class AudiusService {
       const data = await response.json();
       const item = data.data;
       
+      if (!item) {
+        return null;
+      }
+      
       return {
         id: item.id,
         source: 'audius',
         title: item.title,
-        artist: item.user.name,
+        artist: item.user?.name || 'Unknown Artist',
         artworkUrl: item.artwork ? item.artwork['480x480'] || item.artwork['150x150'] : undefined,
-        duration: item.duration,
+        duration: item.duration || 0,
         streamUrl: `${this.baseUrl}/v1/tracks/${item.id}/stream`,
         tags: item.tags?.split(',').map((tag: string) => tag.trim()) || [],
         genre: item.genre || undefined,
         bpm: item.bpm || undefined,
+        isStreamable: item.is_streamable !== false
       };
     } catch (error) {
       console.error('Audius get track error:', error);
@@ -187,14 +202,15 @@ export class AudiusService {
 
   static async getTrendingTracks(genre?: string, limit: number = 20): Promise<Track[]> {
     try {
-      let url = `${this.baseUrl}/v1/tracks/trending?limit=${limit}`;
+      let url = `${this.baseUrl}/v1/tracks/trending?limit=${limit}&time=week`;
       if (genre) {
         url += `&genre=${encodeURIComponent(genre)}`;
       }
       
       const response = await fetch(url, {
         headers: {
-          'X-API-Key': this.apiKey,
+          'Accept': 'application/json',
+          'User-Agent': 'Wavelength/1.0'
         },
       });
       
@@ -204,20 +220,47 @@ export class AudiusService {
       
       const data = await response.json();
       
+      if (!data.data) {
+        return [];
+      }
+      
       return data.data.map((item: any) => ({
         id: item.id,
         source: 'audius' as const,
         title: item.title,
-        artist: item.user.name,
+        artist: item.user?.name || 'Unknown Artist',
         artworkUrl: item.artwork ? item.artwork['480x480'] || item.artwork['150x150'] : undefined,
-        duration: item.duration,
+        duration: item.duration || 0,
         streamUrl: `${this.baseUrl}/v1/tracks/${item.id}/stream`,
         tags: item.tags?.split(',').map((tag: string) => tag.trim()) || [],
         genre: item.genre || undefined,
         bpm: item.bpm || undefined,
-      }));
+        isStreamable: item.is_streamable !== false
+      })).filter((track: Track) => track.isStreamable);
     } catch (error) {
       console.error('Audius trending tracks error:', error);
+      return [];
+    }
+  }
+
+  static async getFeaturedPlaylists(limit: number = 10): Promise<any[]> {
+    try {
+      const url = `${this.baseUrl}/v1/playlists/trending?limit=${limit}&time=week`;
+      const response = await fetch(url, {
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'Wavelength/1.0'
+        },
+      });
+      
+      if (!response.ok) {
+        throw new Error(`Audius API error: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      return data.data || [];
+    } catch (error) {
+      console.error('Audius featured playlists error:', error);
       return [];
     }
   }

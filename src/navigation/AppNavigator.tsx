@@ -1,9 +1,13 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../store/authStore';
+import { useFeatureGate } from '../services/featureGateService';
+import { usePlayerStore } from '../store/playerStore';
+import FloatingPlayer from '../components/FloatingPlayer';
 
 // Auth Screens
 import AuthScreen from '../screens/AuthScreen';
@@ -12,8 +16,11 @@ import SignUpScreen from '../screens/SignUpScreen';
 // Main App Screens
 import HomeScreen from '../screens/HomeScreen';
 import SearchScreen from '../screens/SearchScreen';
-import PlayerScreen from '../screens/PlayerScreen';
+import LibraryScreen from '../screens/LibraryScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import PremiumScreen from '../screens/PremiumScreen';
+import PlayerScreen from '../screens/PlayerScreen';
+import PlaylistScreen from '../screens/PlaylistScreen';
 import MixScreen from '../screens/MixScreen';
 
 // Settings & Account Screens
@@ -26,6 +33,13 @@ export type RootStackParamList = {
   SignUp: undefined;
   Main: undefined;
   Player: undefined;
+  Playlist: { 
+    playlistId: string; 
+    playlistName: string; 
+    playlistDescription?: string; 
+    tracks?: any[]; 
+    coverUrl?: string; 
+  };
   Mix: { mixId?: string };
   Settings: undefined;
   Account: undefined;
@@ -34,15 +48,32 @@ export type RootStackParamList = {
 
 export type MainTabParamList = {
   Home: undefined;
-  Search: undefined;
-  Player: undefined;
+  Explore: undefined;
+  Library: undefined;
   Profile: undefined;
+  Premium?: undefined;
 };
 
 const Stack = createStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
-const MainTabs = () => {
+const MainTabsWithPlayer = memo(() => {
+  const { currentTrack } = usePlayerStore();
+  
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }} edges={['bottom']}>
+      <MainTabs />
+      {currentTrack && <FloatingPlayer />}
+    </SafeAreaView>
+  );
+});
+
+MainTabsWithPlayer.displayName = 'MainTabsWithPlayer';
+
+const MainTabs = memo(() => {
+  const { accountType } = useFeatureGate();
+  const isFreeUser = accountType === 'free';
+  
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -51,12 +82,14 @@ const MainTabs = () => {
 
           if (route.name === 'Home') {
             iconName = focused ? 'home' : 'home-outline';
-          } else if (route.name === 'Search') {
+          } else if (route.name === 'Explore') {
             iconName = focused ? 'search' : 'search-outline';
-          } else if (route.name === 'Player') {
-            iconName = focused ? 'play-circle' : 'play-circle-outline';
+          } else if (route.name === 'Library') {
+            iconName = focused ? 'library' : 'library-outline';
           } else if (route.name === 'Profile') {
             iconName = focused ? 'person' : 'person-outline';
+          } else if (route.name === 'Premium') {
+            iconName = focused ? 'diamond' : 'diamond-outline';
           } else {
             iconName = 'help-outline';
           }
@@ -64,24 +97,49 @@ const MainTabs = () => {
           return <Ionicons name={iconName} size={size} color={color} />;
         },
         tabBarActiveTintColor: '#6366f1',
-        tabBarInactiveTintColor: 'gray',
+        tabBarInactiveTintColor: '#888',
         tabBarStyle: {
           backgroundColor: '#000',
           borderTopColor: '#333',
+          paddingBottom: 8,
+          height: 60,
         },
-        headerStyle: {
-          backgroundColor: '#000',
-        },
-        headerTintColor: '#fff',
+        headerShown: false, // Remove all header titles
       })}
     >
       <Tab.Screen name="Home" component={HomeScreen} />
-      <Tab.Screen name="Search" component={SearchScreen} />
-      <Tab.Screen name="Player" component={PlayerScreen} />
+      <Tab.Screen 
+        name="Explore" 
+        component={SearchScreen}
+        options={{ title: 'Explore' }}
+      />
+      <Tab.Screen 
+        name="Library" 
+        component={LibraryScreen}
+        options={{ title: 'Library' }}
+      />
       <Tab.Screen name="Profile" component={ProfileScreen} />
+      {isFreeUser && (
+        <Tab.Screen 
+          name="Premium" 
+          component={PremiumScreen}
+          options={{ 
+            title: 'Premium',
+            tabBarIcon: ({ focused, size }) => (
+              <Ionicons 
+                name={focused ? 'diamond' : 'diamond-outline'} 
+                size={size} 
+                color={focused ? '#FFD700' : '#888'} 
+              />
+            ),
+          }}
+        />
+      )}
     </Tab.Navigator>
   );
-};
+});
+
+MainTabs.displayName = 'MainTabs';
 
 const AppNavigator = () => {
   const { isAuthenticated, isLoading } = useAuthStore();
@@ -106,7 +164,21 @@ const AppNavigator = () => {
           <>
             <Stack.Screen 
               name="Main" 
-              component={MainTabs}
+              component={MainTabsWithPlayer}
+              options={{ headerShown: false }}
+            />
+            <Stack.Screen 
+              name="Player" 
+              component={PlayerScreen}
+              options={{ 
+                headerShown: false,
+                presentation: 'modal',
+                gestureEnabled: true,
+              }}
+            />
+            <Stack.Screen 
+              name="Playlist" 
+              component={PlaylistScreen}
               options={{ headerShown: false }}
             />
             <Stack.Screen 

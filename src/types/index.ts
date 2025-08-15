@@ -5,6 +5,9 @@ export interface User {
   uid: string;
   handle: string;
   email: string;
+  phoneNumber?: string;
+  displayName?: string;
+  profileImageUrl?: string;
   avatarUrl?: string;
   bannerUrl?: string;
   bio?: string;
@@ -37,6 +40,7 @@ export interface Track {
   tags?: string[];
   genre?: string;
   bpm?: number;
+  isStreamable?: boolean;
 }
 
 export interface Playlist {

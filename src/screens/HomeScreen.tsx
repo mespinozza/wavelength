@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,9 @@ import {
   ScrollView,
   TouchableOpacity,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import WelcomeBanner from '../components/WelcomeBanner';
 import { useAuthStore } from '../store/authStore';
 import { useFeatureGate } from '../services/featureGateService';
 import { useNavigation } from '@react-navigation/native';
@@ -16,9 +18,12 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 type HomeScreenNavigationProp = StackNavigationProp<RootStackParamList, 'Main'>;
 
 const HomeScreen = () => {
+  console.log('🏠 HomeScreen - Component rendering');
   const navigation = useNavigation<HomeScreenNavigationProp>();
   const user = useAuthStore((state) => state.user);
+  console.log('👤 HomeScreen - User:', user?.handle);
   const { isPremium, accountType, limits } = useFeatureGate();
+  const [showWelcomeBanner, setShowWelcomeBanner] = useState(true);
 
   const QuickAction = ({ 
     icon, 
@@ -70,44 +75,16 @@ const HomeScreen = () => {
   );
 
   return (
-    <ScrollView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.greeting}>Welcome back,</Text>
-          <Text style={styles.username}>{user?.handle}</Text>
-        </View>
-        <View style={styles.headerActions}>
-          {!isPremium && (
-            <TouchableOpacity 
-              style={styles.upgradeButton}
-              onPress={() => navigation.navigate('Upgrade')}
-            >
-              <Ionicons name="diamond" size={16} color="#fff" />
-              <Text style={styles.upgradeButtonText}>Upgrade</Text>
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity 
-            style={styles.settingsButton}
-            onPress={() => navigation.navigate('Settings')}
-          >
-            <Ionicons name="settings" size={20} color="#fff" />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Account Status */}
-      <View style={styles.accountStatus}>
-        <View style={styles.accountBadge}>
-          <Text style={styles.accountType}>
-            {accountType === 'free' ? 'Free' : 
-             accountType === 'discounted' ? 'Premium (Discounted)' : 'Premium'}
-          </Text>
-          {user?.discountVerified && (
-            <Ionicons name="shield-checkmark" size={16} color="#059669" />
-          )}
-        </View>
-      </View>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.container}>
+        {/* Welcome Banner */}
+        {showWelcomeBanner && (
+          <WelcomeBanner 
+            onAnimationComplete={() => setShowWelcomeBanner(false)}
+          />
+        )}
+        
+        <ScrollView style={styles.scrollContainer}>
 
       {/* Usage Stats */}
       <View style={styles.statsContainer}>
@@ -189,12 +166,22 @@ const HomeScreen = () => {
           </View>
         </View>
       )}
-    </ScrollView>
+        </ScrollView>
+      </View>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#000',
+  },
   container: {
+    flex: 1,
+    backgroundColor: '#000',
+  },
+  scrollContainer: {
     flex: 1,
     backgroundColor: '#000',
   },

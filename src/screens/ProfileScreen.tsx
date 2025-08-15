@@ -7,6 +7,7 @@ import {
   ScrollView,
   Image,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../store/authStore';
@@ -21,21 +22,20 @@ const ProfileScreen = () => {
   if (!user) return null;
 
   return (
-    <ScrollView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <ScrollView style={styles.container}>
       {/* Banner */}
       <View style={styles.banner}>
         <LinearGradient
           colors={[user.profileColor || '#6366f1', '#1a1a2e']}
           style={styles.bannerGradient}
         >
-          {!isPremium && (
-            <TouchableOpacity 
-              style={styles.upgradeFloating}
-              onPress={() => navigation.navigate('Upgrade' as never)}
-            >
-              <Ionicons name="diamond" size={16} color="#fff" />
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity 
+            style={styles.settingsFloating}
+            onPress={() => navigation.navigate('Settings' as never)}
+          >
+            <Ionicons name="settings" size={20} color="#fff" />
+          </TouchableOpacity>
         </LinearGradient>
       </View>
 
@@ -166,11 +166,16 @@ const ProfileScreen = () => {
           </Text>
         </View>
       </View>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#000',
+  },
   container: {
     flex: 1,
     backgroundColor: '#000',
@@ -182,14 +187,14 @@ const styles = StyleSheet.create({
     flex: 1,
     position: 'relative',
   },
-  upgradeFloating: {
+  settingsFloating: {
     position: 'absolute',
     top: 15,
     right: 15,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(0,0,0,0.3)',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0, 0, 0, 0.3)',
     alignItems: 'center',
     justifyContent: 'center',
   },

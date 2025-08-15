@@ -1,4 +1,5 @@
 import { AccountType, FREEMIUM_LIMITS, FreemiumLimits } from '../types';
+import { useMemo } from 'react';
 import { useAuthStore } from '../store/authStore';
 
 export class FeatureGateService {
@@ -122,14 +123,32 @@ export class FeatureGateService {
 export const useFeatureGate = () => {
   const user = useAuthStore((state) => state.user);
   
+  // Memoize values that depend only on user account type
+  const memoizedValues = useMemo(() => {
+    const accountType = user?.accountType || 'free';
+    const isPremium = accountType === 'premium' || accountType === 'discounted';
+    const limits = FeatureGateService.getCurrentLimits();
+    
+    return {
+      isPremium,
+      accountType,
+      limits,
+    };
+  }, [user?.accountType]); // Only re-compute when account type changes
+  
+  // Memoize function references to prevent re-renders
+  const stableFunctions = useMemo(() => ({
+    getCurrentLimits: () => FeatureGateService.getCurrentLimits(),
+    canPerformAction: (action: keyof FreemiumLimits) => FeatureGateService.canPerformAction(action),
+    isShuffleModeAvailable: (mode: 'real' | 'song' | 'vibe') => FeatureGateService.isShuffleModeAvailable(mode),
+    getUpgradeMessage: (feature: string) => FeatureGateService.getUpgradeMessage(feature),
+    getFeatureGateProps: (feature: string) => FeatureGateService.getFeatureGateProps(feature),
+    getResourceStatus: (resourceType: 'playlist' | 'mixPreset' | 'dailyDrop', currentCount: number) => 
+      FeatureGateService.getResourceStatus(resourceType, currentCount),
+  }), []); // These functions are stable and don't need to change
+  
   return {
-    isPremium: user?.accountType === 'premium' || user?.accountType === 'discounted',
-    accountType: user?.accountType || 'free',
-    limits: FeatureGateService.getCurrentLimits(),
-    canPerformAction: FeatureGateService.canPerformAction,
-    isShuffleModeAvailable: FeatureGateService.isShuffleModeAvailable,
-    getUpgradeMessage: FeatureGateService.getUpgradeMessage,
-    getFeatureGateProps: FeatureGateService.getFeatureGateProps,
-    getResourceStatus: FeatureGateService.getResourceStatus,
+    ...memoizedValues,
+    ...stableFunctions,
   };
 };

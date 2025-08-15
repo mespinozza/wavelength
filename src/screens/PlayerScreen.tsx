@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  Image,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import Slider from '@react-native-community/slider';
 import { Ionicons } from '@expo/vector-icons';
 import { usePlayerStore } from '../store/playerStore';
 import { useFeatureGate } from '../services/featureGateService';
@@ -16,65 +19,120 @@ const PlayerScreen = () => {
     currentTrack,
     queue,
     isPlaying,
+    position,
+    duration,
     shuffleMode,
+    repeatMode,
     play,
     pause,
+    seek,
     nextTrack,
     previousTrack,
     setShuffleMode,
+    setRepeatMode,
   } = usePlayerStore();
 
   const { isShuffleModeAvailable, getFeatureGateProps } = useFeatureGate();
 
-  const ShuffleButton = ({ mode, label }: {
-    mode: 'real' | 'song' | 'vibe';
-    label: string;
-  }) => {
-    const isAvailable = isShuffleModeAvailable(mode);
-    const isActive = shuffleMode === mode;
-    const gateProps = getFeatureGateProps(`${mode} shuffle`);
+  // Local state for UI interactions
+  const [showShuffleOptions, setShowShuffleOptions] = useState(false);
+  const [expandedSection, setExpandedSection] = useState<'upNext' | 'lyrics' | 'related' | null>(null);
+  
+  // Local state for slider position (for smooth dragging)
+  const [sliderPosition, setSliderPosition] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
 
-    return (
-      <TouchableOpacity
-        style={[
-          styles.shuffleButton,
-          isActive && styles.shuffleButtonActive,
-          !isAvailable && styles.shuffleButtonLocked,
-        ]}
-        onPress={() => isAvailable && setShuffleMode(mode)}
-        disabled={!isAvailable}
-      >
-        <Text style={[
-          styles.shuffleButtonText,
-          isActive && styles.shuffleButtonTextActive,
-          !isAvailable && styles.shuffleButtonTextLocked,
-        ]}>
-          {label}
-        </Text>
-        {!isAvailable && (
-          <Ionicons name="lock-closed" size={12} color="#666" />
-        )}
-      </TouchableOpacity>
-    );
+  // Reset slider when track changes
+  useEffect(() => {
+    if (currentTrack) {
+      setSliderPosition(0);
+      setIsDragging(false);
+    }
+  }, [currentTrack?.id]); // Reset when track ID changes
+
+  // Update slider when position updates (but not while dragging)
+  useEffect(() => {
+    if (!isDragging && currentTrack) {
+      const trackDuration = currentTrack.duration || 0;
+      if (trackDuration > 0) {
+        setSliderPosition(position / trackDuration);
+      }
+    }
+  }, [position, isDragging, currentTrack?.duration]);
+
+  // Format time in MM:SS format
+  const formatTime = (seconds: number): string => {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const QueueItem = ({ track, index }: {
-    track: any; // TODO: Use proper Track type
-    index: number;
-  }) => (
-    <TouchableOpacity style={styles.queueItem}>
-      <View style={styles.queueItemInfo}>
-        <Text style={styles.queueItemTitle}>{track.title}</Text>
-        <Text style={styles.queueItemArtist}>{track.artist}</Text>
-      </View>
-      <TouchableOpacity style={styles.queueItemAction}>
-        <Ionicons name="reorder-three" size={20} color="#666" />
-      </TouchableOpacity>
-    </TouchableOpacity>
-  );
+  // Handle slider value change
+  const handleSliderChange = (value: number) => {
+    setSliderPosition(value);
+  };
+
+  // Handle when user starts dragging
+  const handleSlidingStart = () => {
+    setIsDragging(true);
+  };
+
+  // Handle when user finishes dragging
+  const handleSlidingComplete = async (value: number) => {
+    setIsDragging(false);
+    if (currentTrack && currentTrack.duration) {
+      const newPosition = value * currentTrack.duration;
+      await seek(newPosition);
+      console.log('🎵 Seeking to position:', formatTime(newPosition));
+    }
+  };
+
+  // Handle shuffle mode selection
+  const handleShuffleSelect = (mode: 'real' | 'song' | 'vibe') => {
+    setShuffleMode(mode);
+    setShowShuffleOptions(false);
+  };
+
+  // Handle repeat mode toggle
+  const handleRepeatToggle = () => {
+    switch (repeatMode) {
+      case 'off':
+        setRepeatMode('all');
+        break;
+      case 'all':
+        setRepeatMode('one');
+        break;
+      case 'one':
+        setRepeatMode('off');
+        break;
+    }
+  };
+
+  // Handle section toggle
+  const handleSectionToggle = (section: 'upNext' | 'lyrics' | 'related') => {
+    setExpandedSection(expandedSection === section ? null : section);
+  };
+
+  // Get repeat icon
+  const getRepeatIcon = () => {
+    switch (repeatMode) {
+      case 'off': return 'repeat-outline';
+      case 'all': return 'repeat';
+      case 'one': return 'repeat';
+      default: return 'repeat-outline';
+    }
+  };
+
+  // Get shuffle icon
+  const getShuffleIcon = () => {
+    return shuffleMode === 'real' ? 'shuffle' : 'shuffle-outline';
+  };
+
+
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.container}>
       {/* Now Playing */}
       <LinearGradient
         colors={['#1a1a2e', '#16213e']}
@@ -83,42 +141,200 @@ const PlayerScreen = () => {
         {currentTrack ? (
           <>
             <View style={styles.trackArtwork}>
-              <Ionicons name="musical-note" size={60} color="#6366f1" />
+              {currentTrack.artworkUrl ? (
+                <Image 
+                  source={{ uri: currentTrack.artworkUrl }} 
+                  style={styles.artworkImage}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={styles.placeholderArtwork}>
+                  <Ionicons name="musical-note" size={60} color="#6366f1" />
+                </View>
+              )}
             </View>
             <Text style={styles.trackTitle}>{currentTrack.title}</Text>
             <Text style={styles.trackArtist}>{currentTrack.artist}</Text>
             
-            {/* Progress Bar */}
+            {/* Interactive Progress Slider */}
             <View style={styles.progressContainer}>
-              <View style={styles.progressBar}>
-                <View style={[styles.progressFill, { width: '30%' }]} />
-              </View>
               <View style={styles.progressTime}>
-                <Text style={styles.timeText}>1:23</Text>
-                <Text style={styles.timeText}>3:45</Text>
+                <Text style={styles.timeText}>
+                  {formatTime(isDragging ? sliderPosition * (currentTrack.duration || 0) : position)}
+                </Text>
+                <Text style={styles.timeText}>
+                  {formatTime(currentTrack.duration || 0)}
+                </Text>
               </View>
+              <Slider
+                style={styles.progressSlider}
+                minimumValue={0}
+                maximumValue={1}
+                value={sliderPosition}
+                onValueChange={handleSliderChange}
+                onSlidingStart={handleSlidingStart}
+                onSlidingComplete={handleSlidingComplete}
+                minimumTrackTintColor="#6366f1"
+                maximumTrackTintColor="#333"
+                thumbStyle={styles.sliderThumb}
+                trackStyle={styles.sliderTrack}
+              />
             </View>
 
             {/* Controls */}
             <View style={styles.controls}>
-              <TouchableOpacity onPress={previousTrack}>
+              {/* Shuffle Button */}
+              <View style={styles.shuffleContainer}>
+                <TouchableOpacity 
+                  style={styles.controlButton}
+                  onPress={() => setShowShuffleOptions(!showShuffleOptions)}
+                >
+                  <Ionicons name={getShuffleIcon()} size={24} color="#fff" />
+                </TouchableOpacity>
+                
+                {/* Shuffle Options Popup */}
+                {showShuffleOptions && (
+                  <View style={styles.shufflePopup}>
+                    <TouchableOpacity 
+                      style={[styles.shuffleOption, shuffleMode === 'real' && styles.activeOption]}
+                      onPress={() => handleShuffleSelect('real')}
+                    >
+                      <Text style={styles.shuffleOptionText}>Regular</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity 
+                      style={[styles.shuffleOption, shuffleMode === 'song' && styles.activeOption]}
+                      onPress={() => handleShuffleSelect('song')}
+                    >
+                      <Text style={styles.shuffleOptionText}>By Song</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity 
+                      style={[styles.shuffleOption, shuffleMode === 'vibe' && styles.activeOption]}
+                      onPress={() => handleShuffleSelect('vibe')}
+                    >
+                      <Text style={styles.shuffleOptionText}>By Vibe</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+
+              {/* Previous Button */}
+              <TouchableOpacity 
+                style={styles.controlButton}
+                onPress={async () => {
+                  console.log('🎵 Previous track pressed');
+                  await previousTrack();
+                }}
+              >
                 <Ionicons name="play-skip-back" size={30} color="#fff" />
               </TouchableOpacity>
               
+              {/* Play/Pause Button */}
               <TouchableOpacity 
                 style={styles.playButton}
-                onPress={isPlaying ? pause : play}
+                onPress={async () => {
+                  console.log('🎵 Play/pause pressed, isPlaying:', isPlaying);
+                  isPlaying ? await pause() : await play();
+                }}
               >
                 <Ionicons 
                   name={isPlaying ? "pause" : "play"} 
-                  size={30} 
+                  size={36} 
                   color="#fff" 
                 />
               </TouchableOpacity>
               
-              <TouchableOpacity onPress={nextTrack}>
+              {/* Next Button */}
+              <TouchableOpacity 
+                style={styles.controlButton}
+                onPress={async () => {
+                  console.log('🎵 Next track pressed');
+                  await nextTrack();
+                }}
+              >
                 <Ionicons name="play-skip-forward" size={30} color="#fff" />
               </TouchableOpacity>
+
+              {/* Repeat Button */}
+              <TouchableOpacity 
+                style={styles.controlButton}
+                onPress={handleRepeatToggle}
+              >
+                <Ionicons name={getRepeatIcon()} size={24} color="#fff" />
+                {repeatMode === 'one' && (
+                  <View style={styles.repeatOneBadge}>
+                    <Text style={styles.repeatOneText}>1</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {/* Expandable Sections */}
+            <View style={styles.sectionsContainer}>
+              {/* Section Tabs */}
+              <View style={styles.sectionTabs}>
+                <TouchableOpacity 
+                  style={[styles.sectionTab, expandedSection === 'upNext' && styles.activeSectionTab]}
+                  onPress={() => handleSectionToggle('upNext')}
+                >
+                  <Text style={[styles.sectionTabText, expandedSection === 'upNext' && styles.activeSectionTabText]}>
+                    Up Next
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  style={[styles.sectionTab, expandedSection === 'lyrics' && styles.activeSectionTab]}
+                  onPress={() => handleSectionToggle('lyrics')}
+                >
+                  <Text style={[styles.sectionTabText, expandedSection === 'lyrics' && styles.activeSectionTabText]}>
+                    Lyrics
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  style={[styles.sectionTab, expandedSection === 'related' && styles.activeSectionTab]}
+                  onPress={() => handleSectionToggle('related')}
+                >
+                  <Text style={[styles.sectionTabText, expandedSection === 'related' && styles.activeSectionTabText]}>
+                    Related
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Expanded Content */}
+              {expandedSection && (
+                <View style={styles.expandedContent}>
+                  {expandedSection === 'upNext' && (
+                    <ScrollView style={styles.upNextContent}>
+                      <Text style={styles.sectionTitle}>Up Next</Text>
+                      {queue.slice(1).map((track, index) => (
+                        <View key={track.id} style={styles.queueItem}>
+                          <Text style={styles.queueItemTitle}>{track.title}</Text>
+                          <Text style={styles.queueItemArtist}>{track.artist}</Text>
+                        </View>
+                      ))}
+                      {queue.length <= 1 && (
+                        <Text style={styles.emptyText}>No upcoming tracks</Text>
+                      )}
+                    </ScrollView>
+                  )}
+                  
+                  {expandedSection === 'lyrics' && (
+                    <ScrollView style={styles.lyricsContent}>
+                      <Text style={styles.sectionTitle}>Lyrics</Text>
+                      <Text style={styles.lyricsText}>
+                        Lyrics for "{currentTrack?.title}" are not available yet.
+                      </Text>
+                    </ScrollView>
+                  )}
+                  
+                  {expandedSection === 'related' && (
+                    <ScrollView style={styles.relatedContent}>
+                      <Text style={styles.sectionTitle}>Related Songs</Text>
+                      <Text style={styles.emptyText}>
+                        Related songs will be shown here based on your current track.
+                      </Text>
+                    </ScrollView>
+                  )}
+                </View>
+              )}
             </View>
           </>
         ) : (
@@ -131,41 +347,16 @@ const PlayerScreen = () => {
           </View>
         )}
       </LinearGradient>
-
-      {/* Shuffle Modes */}
-      <View style={styles.shuffleContainer}>
-        <Text style={styles.sectionTitle}>Shuffle Mode</Text>
-        <View style={styles.shuffleButtons}>
-          <ShuffleButton mode="real" label="Real" />
-          <ShuffleButton mode="song" label="By Song" />
-          <ShuffleButton mode="vibe" label="By Vibe" />
-        </View>
       </View>
-
-      {/* Queue */}
-      <View style={styles.queueContainer}>
-        <Text style={styles.sectionTitle}>Up Next</Text>
-        <ScrollView style={styles.queue}>
-          {queue.length === 0 ? (
-            <View style={styles.emptyQueue}>
-              <Ionicons name="list" size={32} color="#666" />
-              <Text style={styles.emptyQueueText}>Queue is empty</Text>
-              <Text style={styles.emptyQueueSubtext}>
-                Add songs to see them here
-              </Text>
-            </View>
-          ) : (
-            queue.map((track, index) => (
-              <QueueItem key={index} track={track} index={index} />
-            ))
-          )}
-        </ScrollView>
-      </View>
-    </View>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#000',
+  },
   container: {
     flex: 1,
     backgroundColor: '#000',
@@ -183,6 +374,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 20,
+    overflow: 'hidden',
+  },
+  artworkImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 20,
+  },
+  placeholderArtwork: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#333',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 20,
   },
   trackTitle: {
     fontSize: 24,
@@ -201,20 +406,23 @@ const styles = StyleSheet.create({
     width: '100%',
     marginBottom: 30,
   },
-  progressBar: {
-    height: 4,
-    backgroundColor: '#333',
-    borderRadius: 2,
-    marginBottom: 8,
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: '#6366f1',
-    borderRadius: 2,
-  },
   progressTime: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  progressSlider: {
+    width: '100%',
+    height: 20,
+  },
+  sliderTrack: {
+    height: 4,
+    borderRadius: 2,
+  },
+  sliderThumb: {
+    backgroundColor: '#6366f1',
+    width: 16,
+    height: 16,
   },
   timeText: {
     fontSize: 12,
@@ -223,7 +431,13 @@ const styles = StyleSheet.create({
   controls: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 30,
+    paddingHorizontal: 20,
+  },
+  controlButton: {
+    padding: 8,
+    position: 'relative',
   },
   playButton: {
     width: 60,
@@ -232,7 +446,126 @@ const styles = StyleSheet.create({
     backgroundColor: '#6366f1',
     alignItems: 'center',
     justifyContent: 'center',
-    marginHorizontal: 30,
+  },
+  shuffleContainer: {
+    position: 'relative',
+  },
+  shufflePopup: {
+    position: 'absolute',
+    bottom: 50,
+    left: -20,
+    backgroundColor: '#333',
+    borderRadius: 12,
+    padding: 8,
+    minWidth: 120,
+    zIndex: 1000,
+  },
+  shuffleOption: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+  },
+  activeOption: {
+    backgroundColor: '#6366f1',
+  },
+  shuffleOptionText: {
+    color: '#fff',
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  repeatOneBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    backgroundColor: '#6366f1',
+    borderRadius: 8,
+    minWidth: 16,
+    height: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  repeatOneText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: 'bold',
+  },
+  sectionsContainer: {
+    flex: 1,
+    marginTop: 20,
+  },
+  sectionTabs: {
+    flexDirection: 'row',
+    borderRadius: 12,
+    backgroundColor: '#333',
+    padding: 4,
+    marginHorizontal: 20,
+  },
+  sectionTab: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderRadius: 8,
+  },
+  activeSectionTab: {
+    backgroundColor: '#6366f1',
+  },
+  sectionTabText: {
+    color: '#888',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  activeSectionTabText: {
+    color: '#fff',
+  },
+  expandedContent: {
+    flex: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    margin: 20,
+    borderRadius: 12,
+    padding: 20,
+  },
+  upNextContent: {
+    flex: 1,
+  },
+  lyricsContent: {
+    flex: 1,
+  },
+  relatedContent: {
+    flex: 1,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#fff',
+    marginBottom: 15,
+  },
+  queueItem: {
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#333',
+  },
+  queueItemTitle: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  queueItemArtist: {
+    color: '#888',
+    fontSize: 14,
+    marginTop: 2,
+  },
+  lyricsText: {
+    color: '#888',
+    fontSize: 16,
+    lineHeight: 24,
+    textAlign: 'center',
+    marginTop: 40,
+  },
+  emptyText: {
+    color: '#888',
+    fontSize: 16,
+    textAlign: 'center',
+    marginTop: 40,
   },
   noTrack: {
     alignItems: 'center',
@@ -260,85 +593,8 @@ const styles = StyleSheet.create({
     color: '#fff',
     marginBottom: 15,
   },
-  shuffleButtons: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  shuffleButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#333',
-    paddingVertical: 10,
-    paddingHorizontal: 15,
-    borderRadius: 20,
-    marginHorizontal: 5,
-  },
-  shuffleButtonActive: {
-    backgroundColor: '#6366f1',
-  },
-  shuffleButtonLocked: {
-    backgroundColor: '#1a1a1a',
-    opacity: 0.6,
-  },
-  shuffleButtonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-    marginRight: 5,
-  },
-  shuffleButtonTextActive: {
-    color: '#fff',
-  },
-  shuffleButtonTextLocked: {
-    color: '#666',
-  },
-  queueContainer: {
-    flex: 1,
-    padding: 20,
-  },
-  queue: {
-    flex: 1,
-  },
-  queueItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#1a1a1a',
-    borderRadius: 12,
-    padding: 15,
-    marginBottom: 8,
-  },
-  queueItemInfo: {
-    flex: 1,
-  },
-  queueItemTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#fff',
-    marginBottom: 2,
-  },
-  queueItemArtist: {
-    fontSize: 14,
-    color: '#888',
-  },
-  queueItemAction: {
-    padding: 5,
-  },
-  emptyQueue: {
-    alignItems: 'center',
-    paddingVertical: 40,
-  },
-  emptyQueueText: {
-    fontSize: 16,
-    color: '#888',
-    marginTop: 10,
-  },
-  emptyQueueSubtext: {
-    fontSize: 14,
-    color: '#666',
-    marginTop: 5,
-  },
+
+
 });
 
 export default PlayerScreen;

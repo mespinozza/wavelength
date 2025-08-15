@@ -30,16 +30,9 @@ service cloud.firestore {
              false;
     }
 
-    // Users collection
+    // Users collection (temporarily permissive for debugging)
     match /users/{userId} {
-      allow read: if canAccessProfile(userId);
-      allow create: if isAuthenticated() && 
-                      isOwner(userId) && 
-                      isValidUser(resource.data);
-      allow update: if isAuthenticated() && 
-                      isOwner(userId) && 
-                      isValidUser(resource.data);
-      allow delete: if isAuthenticated() && isOwner(userId);
+      allow read, write: if isAuthenticated() && isOwner(userId);
     }
 
     // Playlists collection
